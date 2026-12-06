@@ -105,7 +105,9 @@ class MainActivity : FragmentActivity() {
     fun attachSelected() {
         val tab = browser.tabs.selected
         val unlocked = browser.lock.dek != null
-        val session = if (unlocked && tab != null && !tab.isHome && !tab.crashed) browser.tabs.ensureSession(tab) else null
+        // Never hand an unopened session to GeckoView: it would open it with a second default runtime.
+        val session = (if (unlocked && tab != null && !tab.isHome && !tab.crashed) browser.tabs.ensureSession(tab) else null)
+            ?.takeIf { it.isOpen }
         if (geckoView.session === session) return
         if (geckoView.session != null) geckoView.releaseSession()
         if (session != null) {

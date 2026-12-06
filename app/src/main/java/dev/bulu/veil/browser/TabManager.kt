@@ -151,6 +151,24 @@ class TabManager(private val host: TabHost) {
         return s
     }
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun selectWhenOpen(tab: Tab, s: GeckoSession, tries: Int) {
+        main.postDelayed({
+            if (tab.session !== s || tabs.none { it.id == tab.id }) return@postDelayed
+            when {
+                s.isOpen -> select(tab)
+                tries < 40 -> selectWhenOpen(tab, s, tries + 1)
+                else -> {
+                    // Gecko did not take the session: open it ourselves and load the address.
+                    s.open(host.engine.runtime)
+                    if (tab.url.isNotBlank()) s.loadUri(tab.url)
+                    select(tab)
+                }
+            }
+        }, 25)
+    }
+
     /** Keep only a few live sessions; the rest stay as saved state and reopen on demand. */
     private fun trimSessions(max: Int = 5) {
         val live = tabs.filter { it.session != null && it.id != selectedId }.sortedByDescending { it.lastActive }
@@ -210,8 +228,9 @@ class TabManager(private val host: TabHost) {
                 val idx = tabs.indexOf(tab) + 1
                 tabs.add(idx.coerceIn(0, tabs.size), child)
                 val newSession = newSession(child)
-                // Gecko opens the returned session itself.
-                select(child)
+                // Gecko opens the returned session itself; only show it once that has happened,
+                // otherwise GeckoView would try to open it with a second (default) runtime.
+                selectWhenOpen(child, newSession, 0)
                 host.onStateChanged()
                 return GeckoResult.fromValue(newSession)
             }
