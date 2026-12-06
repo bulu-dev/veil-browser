@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="veil_bg">#FCF8FF</color>
+    <color name="veil_brand">#3F31AF</color>
+    <style name="Theme.Veil" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/veil_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
