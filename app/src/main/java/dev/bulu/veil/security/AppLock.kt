@@ -36,10 +36,10 @@ class AppLock(context: Context) {
         return (until - System.currentTimeMillis()).coerceAtLeast(0L)
     }
 
-    fun setupPin(pin: String) {
-        val key = vault.setup(pin)
+    /** Slow (PBKDF2 + Keystore): call off the main thread, then [unlockWith] the key on the main thread. */
+    fun createVault(pin: String): ByteArray {
         prefs.edit().putInt("fails", 0).putLong("lockout_until", 0L).apply()
-        unlockWith(key)
+        return vault.setup(pin)
     }
 
     sealed class PinResult {
@@ -47,6 +47,9 @@ class AppLock(context: Context) {
         data class Wrong(val attempts: Int) : PinResult()
         data class LockedOut(val millis: Long) : PinResult()
         data object Wiped : PinResult()
+        /** The Keystore key of this device is gone (e.g. after a system reset of credentials). */
+        data object KeyLost : PinResult()
+        data class Error(val message: String) : PinResult()
     }
 
     /**
@@ -55,7 +58,13 @@ class AppLock(context: Context) {
      */
     fun tryPin(pin: String, wipeAfter: Int): PinResult {
         lockoutRemaining().let { if (it > 0) return PinResult.LockedOut(it) }
-        val key = vault.unlockWithPin(pin)
+        val key = try {
+            vault.unlockWithPin(pin)
+        } catch (e: Vault.KeyLostException) {
+            return PinResult.KeyLost
+        } catch (e: Exception) {
+            return PinResult.Error(e.message ?: e.javaClass.simpleName)
+        }
         if (key != null) return PinResult.Ok(key)
         val fails = failedAttempts + 1
         prefs.edit().putInt("fails", fails).apply()

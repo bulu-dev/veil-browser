@@ -82,7 +82,7 @@ fun VeilRoot(activity: MainActivity) {
             LockState.LOCKED -> {
                 LaunchedEffect(Unit) {
                     activity.detachSession()
-                    b.dialogs.clear()
+                    b.dismissAllDialogs()
                     b.exitFullScreen()
                     activity.setFullScreen(false)
                 }

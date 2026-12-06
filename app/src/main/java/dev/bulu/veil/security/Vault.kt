@@ -66,11 +66,14 @@ class Vault(context: Context) {
         m.put("pin", b64(outer))
     }
 
-    /** Returns the DEK, or null if the PIN is wrong. */
+    class KeyLostException : Exception("Device key missing")
+
+    /** Returns the DEK, or null if the PIN is wrong. Throws [KeyLostException] if the device key is gone. */
     fun unlockWithPin(pin: String): ByteArray? {
         val m = meta()
+        val device = existingDeviceKey() ?: throw KeyLostException()
         return try {
-            val inner = Aes.decrypt(deviceKey(), unb64(m.getString("pin")))
+            val inner = Aes.decrypt(device, unb64(m.getString("pin")))
             val kek = derive(pin, unb64(m.getString("salt")), m.getInt("iter"))
             Aes.decrypt(kek, inner)
         } catch (e: javax.crypto.AEADBadTagException) {
@@ -146,9 +149,11 @@ class Vault(context: Context) {
 
     // ---------- Keystore helpers ----------
 
+    private fun existingDeviceKey(): SecretKey? =
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(DEVICE_ALIAS, null) as? SecretKey
+
     private fun deviceKey(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(DEVICE_ALIAS, null) as? SecretKey)?.let { return it }
+        existingDeviceKey()?.let { return it }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         gen.init(
             KeyGenParameterSpec.Builder(DEVICE_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

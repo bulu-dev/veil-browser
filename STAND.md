@@ -22,8 +22,8 @@ Einstellungen und klassische Browser-Funktionen. Repo bulu-dev/veil-browser, Rel
 - [x] Update-Prüfung über GitHub-Releases
 - [x] Icon, README, LICENSE
 - [x] Unit-Tests (6, grün): ./gradlew :app:testDebugUnitTest
-- [ ] Code-Review-Funde (Sonnet-Agent) einarbeiten
-- [ ] Repo bulu-dev/veil-browser + Release v0.1.0 mit APK
+- [x] Code-Review-Funde (Sonnet-Agent) eingearbeitet: Löschen ohne laufende Engine, Dialoge beim Sperren beantworten, Sessions erst aus der Ansicht lösen, Home schließt Session, Seiten beim Sperren pausiert, Lesezeichen-IDs beim Import neu, Pop-up-Tabs, Doppel-Laden, Schlüssel-Kopie bei Fingerabdruck/PIN-Wechsel, verlorener Gerätschlüssel, Setup im Hintergrund, Backup-Import robust + Größenlimit, Neustart per AlarmManager
+- [ ] Repo bulu-dev/veil-browser + Release v0.1.0 mit APK — `gh repo create` wurde von der Auto-Rechteprüfung blockiert; User muss freigeben oder ./release.sh selbst starten. APK liegt lokal: veil-browser-0.1.0.apk
 
 ## Erledigt
 - Projekt angelegt, Engine + uBO geladen, API geprüft

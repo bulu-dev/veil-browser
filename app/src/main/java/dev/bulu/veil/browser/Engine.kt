@@ -157,7 +157,13 @@ class Engine(private val context: Context) {
 
     private fun installBundled(enabled: Boolean) {
         val f = File(context.cacheDir, "ublock_origin.xpi")
-        context.assets.open("ublock_origin.xpi").use { input -> f.outputStream().use { input.copyTo(it) } }
+        Thread {
+            runCatching { context.assets.open("ublock_origin.xpi").use { input -> f.outputStream().use { input.copyTo(it) } } }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { installFile(f, enabled) }
+        }.start()
+    }
+
+    private fun installFile(f: File, enabled: Boolean) {
         runtime.webExtensionController.install("file://" + f.absolutePath).accept({ ext ->
             f.delete()
             if (ext != null) {

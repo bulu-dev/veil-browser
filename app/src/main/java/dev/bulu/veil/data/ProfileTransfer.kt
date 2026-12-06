@@ -14,7 +14,7 @@ object ProfileTransfer {
         "cookies.sqlite", "cookies.sqlite-wal",
         "permissions.sqlite", "permissions.sqlite-wal",
         "webappsstore.sqlite", "webappsstore.sqlite-wal",
-        "storage.sqlite",
+        "storage.sqlite", "storage.sqlite-wal",
         "cert_override.txt", "SiteSecurityServiceState.bin",
         "content-prefs.sqlite",
     )
@@ -73,7 +73,7 @@ object ProfileTransfer {
         runCatching {
             // Remove the current login data so nothing old mixes with the imported state.
             FILES.forEach { File(profile, it).delete() }
-            FILES.forEach { File(profile, "$it-shm").delete() }
+            FILES.forEach { File(profile, "$it-shm").delete(); File(profile, "$it-wal").delete() }
             DIRS.forEach { d ->
                 File(profile, d).listFiles()?.filter { !it.name.contains("moz-extension") }?.forEach { it.deleteRecursively() }
             }

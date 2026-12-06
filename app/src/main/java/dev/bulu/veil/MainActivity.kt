@@ -61,6 +61,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         browser.tabs.onSelectionChanged = { attachSelected() }
+        browser.tabs.onBeforeSessionClose = { s -> if (geckoView.session === s) geckoView.releaseSession() }
 
         lifecycleScope.launch {
             browser.settings.flow.collect { s ->
@@ -90,7 +91,11 @@ class MainActivity : FragmentActivity() {
             browser.filePicker = null
             browser.permissionRequester = null
             browser.tabs.onSelectionChanged = null
+            browser.tabs.onBeforeSessionClose = null
         }
+        // Pending pickers can never answer after the activity is gone.
+        fileCallback?.invoke(null); fileCallback = null
+        permCallback?.invoke(false); permCallback = null
         geckoView.releaseSession()
         super.onDestroy()
     }
@@ -145,7 +150,6 @@ class MainActivity : FragmentActivity() {
                 val w = 360
                 val scaled = Bitmap.createScaledBitmap(bmp, w, (bmp.height * w / bmp.width).coerceAtLeast(1), true)
                 tab.thumbnail = Bitmap.createBitmap(scaled, 0, 0, w, scaled.height.coerceAtMost(480))
-                bmp.recycle()
             }
         }, { })
     }
@@ -154,8 +158,12 @@ class MainActivity : FragmentActivity() {
     fun restartApp() {
         browser.saveNow()
         val i = Intent.makeRestartActivityTask(android.content.ComponentName(this, MainActivity::class.java))
-        startActivity(i)
-        Runtime.getRuntime().exit(0)
+        val pi = android.app.PendingIntent.getActivity(this, 1, i,
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_CANCEL_CURRENT)
+        val am = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+        am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, pi)
+        finishAffinity()
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     // ---------------- Biometrics ----------------
@@ -178,10 +186,13 @@ class MainActivity : FragmentActivity() {
     }
 
     fun biometricEnroll(done: (Boolean) -> Unit) {
-        val dek = browser.lock.dek ?: return done(false)
+        // Copy: locking zeroes the live key array in place.
+        val dek = browser.lock.dek?.copyOf() ?: return done(false)
         val cipher = browser.lock.vault.bioEncryptCipher() ?: return done(false)
         prompt("Turn on fingerprint unlock", cipher, { done(false) }) { c ->
+            if (browser.lock.dek == null) { dek.fill(0); done(false); return@prompt }
             browser.lock.vault.finishBioEnroll(c, dek)
+            dek.fill(0)
             browser.settings.update { it.copy(biometric = true) }
             done(true)
         }

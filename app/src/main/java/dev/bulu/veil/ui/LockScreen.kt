@@ -55,9 +55,19 @@ fun SetupScreen(activity: MainActivity) {
     var first by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+
+    LaunchedEffect(creating) {
+        if (!creating) return@LaunchedEffect
+        val key = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { b.lock.createVault(pin) }.getOrNull() }
+        if (key != null) b.lock.unlockWith(key) else { error = "Could not create the key store on this device."; pin = ""; first = ""; step = 1 }
+        creating = false
+    }
 
     LockScaffold {
-        if (step == 0) {
+        if (creating) {
+            Text("Setting up encryption…", style = MaterialTheme.typography.titleMedium)
+        } else if (step == 0) {
             Icon(Icons.Filled.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(16.dp))
             Text("Welcome to Veil", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
@@ -93,7 +103,7 @@ fun SetupScreen(activity: MainActivity) {
                             error = "Too easy to guess. Try another PIN."; pin = ""
                         } else { first = pin; pin = ""; step = 2 }
                     } else if (pin == first) {
-                        b.lock.setupPin(pin)
+                        creating = true
                     } else {
                         error = "PINs did not match. Start again."; pin = ""; first = ""; step = 1
                     }
@@ -112,7 +122,7 @@ fun LockScreen(activity: MainActivity) {
     var lockout by remember { mutableLongStateOf(b.lock.lockoutRemaining()) }
     var confirmErase by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
-    val bio = settings.biometric && b.lock.vault.hasBiometric && activity.biometricAvailable()
+    val bio = remember { settings.biometric && b.lock.vault.hasBiometric && activity.biometricAvailable() }
 
     LaunchedEffect(lockout > 0) {
         while (lockout > 0) { delay(1000); lockout = b.lock.lockoutRemaining() }
@@ -141,6 +151,8 @@ fun LockScreen(activity: MainActivity) {
                 "Wrong PIN$left"
             }
             is AppLock.PinResult.LockedOut -> { lockout = r.millis; "Too many wrong PINs" }
+            AppLock.PinResult.KeyLost -> "This phone's security key was reset, so the data can no longer be decrypted. Use \"Forgot PIN?\" to erase and start fresh."
+            is AppLock.PinResult.Error -> "Could not check the PIN (${r.message})"
         }
     }
 

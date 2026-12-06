@@ -83,11 +83,6 @@ class Browser(val context: Context) : TabHost {
 
     private val downloadDir get() = File(context.filesDir, "downloads").apply { mkdirs() }
 
-    init {
-        checkAutoWipe()
-        lock.onBeforeLock = { saveNow() }
-        lock.onUnlocked = { onUnlocked() }
-    }
 
     fun systemDark(): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -108,6 +103,7 @@ class Browser(val context: Context) : TabHost {
         }
         pendingUrls.toList().forEach { openInNewTab(it) }
         pendingUrls.clear()
+        tabs.resumeSelected()
     }
 
     private fun checkAutoWipe() {
@@ -118,6 +114,36 @@ class Browser(val context: Context) : TabHost {
     }
 
     private val saveRunnable = Runnable { saveNow() }
+
+    init {
+        lock.onBeforeLock = {
+            saveNow()
+            dismissAllDialogs()
+            tabs.pauseAll()
+            fullScreenTab = null
+            findOpen = false
+        }
+        lock.onUnlocked = { onUnlocked() }
+        checkAutoWipe()
+    }
+
+    /** Answers every open web dialog with "cancel", so no page stays blocked behind the lock. */
+    fun dismissAllDialogs() {
+        val open = dialogs.toList()
+        dialogs.clear()
+        open.forEach { d ->
+            if (d.closedByPage) return@forEach
+            runCatching {
+                when (d) {
+                    is UiDialog.Message -> d.onDismiss()
+                    is UiDialog.Input -> d.onDismiss()
+                    is UiDialog.Auth -> d.onDismiss()
+                    is UiDialog.Choice -> d.onDismiss()
+                    is UiDialog.ContextMenu -> {}
+                }
+            }
+        }
+    }
 
     override fun onStateChanged() {
         main.removeCallbacks(saveRunnable)
@@ -131,12 +157,13 @@ class Browser(val context: Context) : TabHost {
         runCatching { store.saveSession(key, tabs.snapshot()) }
     }
 
-    private fun saveBookmarks() { lock.dek?.let { store.saveBookmarks(it, bookmarks.toList()) } }
-    private fun saveDownloads() { lock.dek?.let { store.saveDownloads(it, downloads.toList()) } }
+    private fun saveBookmarks() { lock.dek?.let { k -> runCatching { store.saveBookmarks(k, bookmarks.toList()) }.onFailure { toast("Could not save bookmarks") } } }
+    private fun saveDownloads() { lock.dek?.let { k -> runCatching { store.saveDownloads(k, downloads.toList()) } } }
 
     /** Deletes tabs, cookies, site data, bookmarks, downloads and the PIN. */
     fun wipeEverything(restartSetup: Boolean) {
         main.removeCallbacks(saveRunnable)
+        dismissAllDialogs()
         tabs.closeAll()
         bookmarks.clear()
         downloads.clear()
@@ -256,7 +283,8 @@ class Browser(val context: Context) : TabHost {
     fun addBookmarks(list: List<Bookmark>): Int {
         val known = bookmarks.map { it.url }.toMutableSet()
         var n = 0
-        list.forEach { if (known.add(it.url)) { bookmarks.add(it); n++ } }
+        // Fresh ids: imported bookmarks may carry ids that already exist here.
+        list.forEach { if (known.add(it.url)) { bookmarks.add(it.copy(id = java.util.UUID.randomUUID().toString())); n++ } }
         saveBookmarks()
         return n
     }

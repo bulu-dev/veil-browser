@@ -60,7 +60,18 @@ object Backup {
         data object NotABackup : Result()
     }
 
-    fun import(password: String, data: ByteArray): Result {
+    /** Never throws: damaged files are reported as [Result.NotABackup]. */
+    fun import(password: String, data: ByteArray): Result = try {
+        importUnchecked(password, data)
+    } catch (e: Exception) {
+        Result.NotABackup
+    } catch (e: OutOfMemoryError) {
+        Result.NotABackup
+    }
+
+    private const val MAX_UNPACKED = 400L * 1024 * 1024
+
+    private fun importUnchecked(password: String, data: ByteArray): Result {
         if (data.size < 8 + 16 + 28) return Result.NotABackup
         val magic = data.copyOfRange(0, 8)
         val v2 = magic.contentEquals(MAGIC2)
@@ -76,10 +87,13 @@ object Backup {
         val profile = linkedMapOf<String, ByteArray>()
         if (v2) {
             java.util.zip.ZipInputStream(plain.inputStream()).use { zip ->
+                var total = 0L
                 while (true) {
                     val e = zip.nextEntry ?: break
                     if (e.isDirectory) continue
                     val bytes = zip.readBytes()
+                    total += bytes.size
+                    if (total > MAX_UNPACKED) return Result.NotABackup
                     when {
                         e.name == "backup.json" -> jsonText = String(bytes)
                         e.name.startsWith("profile/") && !e.name.contains("..") -> profile[e.name.removePrefix("profile/")] = bytes

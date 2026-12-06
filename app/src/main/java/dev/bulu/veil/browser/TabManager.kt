@@ -35,6 +35,20 @@ class TabManager(private val host: TabHost) {
 
     /** Called when the visible session changes, so the GeckoView can be re-attached. */
     var onSelectionChanged: (() -> Unit)? = null
+    /** Called before a session is closed so the GeckoView can let go of it first. */
+    var onBeforeSessionClose: ((GeckoSession) -> Unit)? = null
+
+    private fun closeSession(t: Tab) {
+        val s = t.session ?: return
+        onBeforeSessionClose?.invoke(s)
+        if (s.isOpen) { s.flushSessionState(); s.close() }
+        t.session = null
+    }
+
+    /** Pauses all pages (used when Veil locks). */
+    fun pauseAll() { tabs.forEach { t -> t.session?.takeIf { it.isOpen }?.setActive(false) } }
+
+    fun resumeSelected() { selected?.session?.takeIf { it.isOpen }?.setActive(true) }
 
     fun restore(snap: SessionSnapshot) {
         closeAllSessions()
@@ -46,7 +60,7 @@ class TabManager(private val host: TabHost) {
     }
 
     fun snapshot(): SessionSnapshot {
-        tabs.forEach { it.session?.flushSessionState() }
+        tabs.forEach { t -> t.session?.takeIf { it.isOpen }?.flushSessionState() }
         return SessionSnapshot(tabs.map { it.toSaved() }, selectedId)
     }
 
@@ -54,7 +68,7 @@ class TabManager(private val host: TabHost) {
         val tab = Tab(url = url, desktop = host.desktopDefault(), parentId = parent?.id)
         val at = index ?: parent?.let { p -> tabs.indexOf(p) + 1 + tabs.count { it.parentId == p.id } } ?: tabs.size
         tabs.add(at.coerceIn(0, tabs.size), tab)
-        if (url.isNotBlank() && url != Tab.HOME) ensureSession(tab).loadUri(url)
+        if (url.isNotBlank() && url != Tab.HOME) ensureSession(tab) // loads tab.url
         if (select) select(tab)
         host.onStateChanged()
         return tab
@@ -62,12 +76,12 @@ class TabManager(private val host: TabHost) {
 
     fun select(tab: Tab) {
         if (selectedId == tab.id) return
-        selected?.session?.setActive(false)
+        selected?.session?.takeIf { it.isOpen }?.setActive(false)
         selectedId = tab.id
         tab.lastActive = System.currentTimeMillis()
-        if (!tab.isHome || tab.session != null) ensureSession(tab).setActive(true)
+        if (!tab.isHome || tab.session != null) ensureSession(tab).takeIf { it.isOpen }?.setActive(true)
+        onSelectionChanged?.invoke() // re-attach first, so trimming never closes the displayed session
         trimSessions()
-        onSelectionChanged?.invoke()
         host.onStateChanged()
     }
 
@@ -75,8 +89,7 @@ class TabManager(private val host: TabHost) {
         val idx = tabs.indexOf(tab)
         if (idx < 0) return
         val wasSelected = tab.id == selectedId
-        tab.session?.close()
-        tab.session = null
+        closeSession(tab)
         tabs.removeAt(idx)
         if (wasSelected) {
             val next = tabs.firstOrNull { it.id == tab.parentId } ?: tabs.getOrNull(idx) ?: tabs.getOrNull(idx - 1)
@@ -95,18 +108,24 @@ class TabManager(private val host: TabHost) {
     }
 
     fun closeAllSessions() {
-        tabs.forEach { it.session?.close(); it.session = null }
+        tabs.forEach { closeSession(it) }
     }
 
     /** Navigate the tab; opens a session if the tab was on the start page. */
     fun load(tab: Tab, url: String) {
         tab.url = url
-        ensureSession(tab).loadUri(url)
+        val existing = tab.session
+        if (existing != null && existing.isOpen) existing.loadUri(url)
+        else { tab.savedState = null; ensureSession(tab) } // a fresh session loads tab.url itself
         if (tab.id == selectedId) onSelectionChanged?.invoke()
+        host.onStateChanged()
     }
 
     fun goHome(tab: Tab) {
-        tab.session?.let { it.flushSessionState() }
+        closeSession(tab)
+        tab.savedState = null
+        tab.canGoBack = false
+        tab.canGoForward = false
         tab.url = Tab.HOME
         tab.title = ""
         tab.loading = false
@@ -171,12 +190,8 @@ class TabManager(private val host: TabHost) {
 
     /** Keep only a few live sessions; the rest stay as saved state and reopen on demand. */
     private fun trimSessions(max: Int = 5) {
-        val live = tabs.filter { it.session != null && it.id != selectedId }.sortedByDescending { it.lastActive }
-        live.drop(max - 1).forEach { t ->
-            t.session?.flushSessionState()
-            t.session?.close()
-            t.session = null
-        }
+        val live = tabs.filter { it.session?.isOpen == true && it.id != selectedId }.sortedByDescending { it.lastActive }
+        live.drop(max - 1).forEach { closeSession(it) }
     }
 
     private fun attach(tab: Tab, s: GeckoSession) {
@@ -249,12 +264,12 @@ class TabManager(private val host: TabHost) {
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) { host.onDownload(tab, response) }
 
             override fun onCrash(session: GeckoSession) {
-                session.close(); tab.session = null; tab.crashed = true
+                closeSession(tab); tab.crashed = true
                 if (tab.id == selectedId) onSelectionChanged?.invoke()
             }
 
             override fun onKill(session: GeckoSession) {
-                tab.session = null; tab.crashed = true
+                closeSession(tab); tab.crashed = true
                 if (tab.id == selectedId) onSelectionChanged?.invoke()
             }
         }

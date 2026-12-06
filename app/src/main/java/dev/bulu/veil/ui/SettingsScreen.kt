@@ -404,10 +404,11 @@ private fun ChangePinDialog(activity: MainActivity, onClose: () -> Unit) {
                 if (new1 != new2) { error = "New PINs do not match"; return@TextButton }
                 busy = true
                 scope.launch {
-                    val ok = withContext(Dispatchers.Default) { b.lock.vault.unlockWithPin(old) != null }
-                    val dek = b.lock.dek
+                    val ok = withContext(Dispatchers.Default) { runCatching { b.lock.vault.unlockWithPin(old) != null }.getOrDefault(false) }
+                    val dek = b.lock.dek?.copyOf()
                     if (!ok || dek == null) { error = "Current PIN is wrong"; busy = false; return@launch }
                     withContext(Dispatchers.Default) { b.lock.vault.changePin(new1, dek) }
+                    dek.fill(0)
                     busy = false
                     b.toast("PIN changed")
                     onClose()
