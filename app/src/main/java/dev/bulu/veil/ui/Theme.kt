@@ -22,18 +22,36 @@ private val Light = lightColorScheme(
     surfaceVariant = Color(0xFFE5E0EC), onSurfaceVariant = Color(0xFF47464F),
     surfaceContainer = Color(0xFFF1ECF7), surfaceContainerHigh = Color(0xFFEBE6F1), surfaceContainerHighest = Color(0xFFE5E1EC),
     surfaceContainerLow = Color(0xFFF7F2FD), error = Color(0xFFBA1A1A),
+    onSurface = Color(0xFF1C1B22), onBackground = Color(0xFF1C1B22),
+    outline = Color(0xFF78767F), outlineVariant = Color(0xFFC9C5D0),
 )
 
+/** Soft dark: deep slate-violet surfaces instead of pitch black, with clear steps between layers. */
 private val Dark = darkColorScheme(
     primary = Color(0xFFC6BFFF), onPrimary = Color(0xFF2A1A98),
-    primaryContainer = Color(0xFF3F31AF), onPrimaryContainer = Color(0xFFE4DFFF),
-    secondary = Color(0xFFC8C3DC), secondaryContainer = Color(0xFF464559), onSecondaryContainer = Color(0xFFE4E0F9),
-    tertiary = Color(0xFFEAB8CB),
-    background = Color(0xFF131218), surface = Color(0xFF131218),
-    surfaceVariant = Color(0xFF47464F), onSurfaceVariant = Color(0xFFC8C5D0),
-    surfaceContainer = Color(0xFF1F1E25), surfaceContainerHigh = Color(0xFF2A2830), surfaceContainerHighest = Color(0xFF35333B),
-    surfaceContainerLow = Color(0xFF1B1A21), error = Color(0xFFFFB4AB),
+    primaryContainer = Color(0xFF4436B4), onPrimaryContainer = Color(0xFFE6E1FF),
+    secondary = Color(0xFFCAC5DE), onSecondary = Color(0xFF312F42),
+    secondaryContainer = Color(0xFF484659), onSecondaryContainer = Color(0xFFE6E1FA),
+    tertiary = Color(0xFFEDBACD),
+    background = DarkSurface.base, onBackground = Color(0xFFECE9F4),
+    surface = DarkSurface.base, onSurface = Color(0xFFECE9F4),
+    surfaceVariant = Color(0xFF464554), onSurfaceVariant = Color(0xFFD0CDDB),
+    surfaceContainerLowest = DarkSurface.lowest, surfaceContainerLow = DarkSurface.low,
+    surfaceContainer = DarkSurface.mid, surfaceContainerHigh = DarkSurface.high,
+    surfaceContainerHighest = DarkSurface.highest,
+    surfaceBright = Color(0xFF423F50), surfaceDim = DarkSurface.base,
+    outline = Color(0xFF9A96A8), outlineVariant = Color(0xFF4C4A5A),
+    error = Color(0xFFFFB4AB),
 )
+
+private object DarkSurface {
+    val lowest = Color(0xFF1A1922)
+    val base = Color(0xFF1F1E28)
+    val low = Color(0xFF24232E)
+    val mid = Color(0xFF2A2934)
+    val high = Color(0xFF33323F)
+    val highest = Color(0xFF3D3B4A)
+}
 
 @Composable
 fun isDark(s: Settings): Boolean = when (s.theme) {
@@ -47,7 +65,14 @@ fun VeilTheme(s: Settings, content: @Composable () -> Unit) {
     val dark = isDark(s)
     val ctx = LocalContext.current
     val scheme = when {
-        s.dynamicColor && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        // Wallpaper colors keep their accents, but dark surfaces stay soft instead of near-black.
+        s.dynamicColor && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx).copy(
+            background = Dark.background, surface = Dark.surface, onSurface = Dark.onSurface, onBackground = Dark.onBackground,
+            onSurfaceVariant = Dark.onSurfaceVariant, surfaceContainerLowest = Dark.surfaceContainerLowest,
+            surfaceContainerLow = Dark.surfaceContainerLow, surfaceContainer = Dark.surfaceContainer,
+            surfaceContainerHigh = Dark.surfaceContainerHigh, surfaceContainerHighest = Dark.surfaceContainerHighest,
+            surfaceBright = Dark.surfaceBright, surfaceDim = Dark.surfaceDim,
+        ) else dynamicLightColorScheme(ctx)
         dark -> Dark
         else -> Light
     }

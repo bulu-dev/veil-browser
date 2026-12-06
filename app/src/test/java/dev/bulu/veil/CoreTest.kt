@@ -92,4 +92,12 @@ class CoreTest {
         assertFalse(Updater.isNewer("0.1.0", "0.1.0"))
         assertFalse(Updater.isNewer("0.1.0", "0.1.1"))
     }
+
+    @Test
+    fun weakPins() {
+        for (p in listOf("123456", "654321", "111111", "121212", "123123", "112233", "890123", "000000", "159753"))
+            assertTrue(p, dev.bulu.veil.ui.isWeakPin(p))
+        for (p in listOf("482915", "730264", "5918370"))
+            assertFalse(p, dev.bulu.veil.ui.isWeakPin(p))
+    }
 }

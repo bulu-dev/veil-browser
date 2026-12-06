@@ -77,6 +77,8 @@ fun VeilRoot(activity: MainActivity) {
     LaunchedEffect(dark) { activity.setLightStatusBar(!dark) }
 
     VeilTheme(settings) {
+      // Surface provides the right content color for icons/text in light and dark mode.
+      Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (lockState) {
             LockState.NEEDS_SETUP -> { LaunchedEffect(Unit) { activity.detachSession() }; SetupScreen(activity) }
             LockState.LOCKED -> {
@@ -90,6 +92,7 @@ fun VeilRoot(activity: MainActivity) {
             }
             LockState.UNLOCKED -> Unlocked(activity)
         }
+      }
     }
 }
 
@@ -99,9 +102,12 @@ private fun Unlocked(activity: MainActivity) {
     val snackbar = remember { SnackbarHostState() }
     var offerBio by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var shortPin by remember { mutableStateOf(false) }
+    var changePin by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         activity.attachSelected()
+        shortPin = b.lock.vault.pinIsShort
         val prefs = activity.getSharedPreferences("veil_ui", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("bio_offered", false) && activity.biometricAvailable() && !b.settings.value.biometric) {
             prefs.edit().putBoolean("bio_offered", true).apply()
@@ -148,6 +154,16 @@ private fun Unlocked(activity: MainActivity) {
         )
     }
     update?.let { UpdateDialog(activity, it) { update = null } }
+    if (shortPin) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Please choose a 6-digit PIN") },
+            text = { Text("Your PIN has fewer than 6 digits. A 4-digit PIN has only 10,000 combinations; 6 digits have 1,000,000. It takes a few seconds.") },
+            confirmButton = { TextButton(onClick = { shortPin = false; changePin = true }) { Text("Change PIN") } },
+            dismissButton = { TextButton(onClick = { shortPin = false }) { Text("Later") } },
+        )
+    }
+    if (changePin) ChangePinDialog(activity) { changePin = false }
 }
 
 @Composable

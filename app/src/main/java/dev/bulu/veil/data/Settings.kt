@@ -49,7 +49,7 @@ val AUTO_WIPE_DAYS = listOf(0 to "Never", 1 to "After 1 day unused", 7 to "After
 data class Settings(
     // Look
     val theme: ThemeMode = ThemeMode.SYSTEM,
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     val webTheme: WebTheme = WebTheme.FOLLOW_APP,
     val toolbarBottom: Boolean = false,
     val textScale: Int = 100,

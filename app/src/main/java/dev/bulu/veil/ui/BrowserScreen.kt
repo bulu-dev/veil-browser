@@ -96,6 +96,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -451,8 +452,11 @@ private fun StartPage(activity: MainActivity, onSearch: () -> Unit) {
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp)) {
-                Box(Modifier.size(64.dp).clip(CircleShape).background(cols.primaryContainer), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Shield, null, Modifier.size(34.dp), tint = cols.onPrimaryContainer)
+                // Same artwork as the app icon.
+                Box(Modifier.size(76.dp).clip(CircleShape)) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.bulu.veil.R.drawable.ic_launcher_background), null, Modifier.fillMaxSize())
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.bulu.veil.R.drawable.ic_launcher_foreground), null,
+                        Modifier.fillMaxSize().graphicsLayer(scaleX = 1.45f, scaleY = 1.45f))
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("Veil", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)

@@ -64,6 +64,7 @@ class Vault(context: Context) {
         m.put("salt", b64(salt))
         m.put("iter", iter)
         m.put("pin", b64(outer))
+        m.put("strong", pin.length >= 6)
     }
 
     class KeyLostException : Exception("Device key missing")
@@ -80,6 +81,9 @@ class Vault(context: Context) {
             null
         }
     }
+
+    /** True for vaults created with a PIN shorter than 6 digits (Veil 0.1.0 allowed 4). */
+    val pinIsShort: Boolean get() = isSetUp && !meta().optBoolean("strong", false)
 
     // ---------- Biometrics ----------
 

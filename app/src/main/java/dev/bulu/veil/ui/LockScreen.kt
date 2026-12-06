@@ -45,8 +45,23 @@ import dev.bulu.veil.MainActivity
 import dev.bulu.veil.security.AppLock
 import kotlinx.coroutines.delay
 
-const val PIN_MIN = 4
+/** New PINs need 6+ digits; unlocking still accepts the 4-digit PINs of Veil 0.1.0. */
+const val PIN_MIN = 6
+const val PIN_MIN_UNLOCK = 4
 const val PIN_MAX = 12
+
+/** Rejects PINs that are among the first ones anybody would try. */
+fun isWeakPin(pin: String): Boolean {
+    if (pin.toSet().size <= 1) return true
+    val digits = pin.map { it - '0' }
+    val steps = digits.zipWithNext { a, b -> (b - a + 10) % 10 }.toSet()
+    if (steps == setOf(1) || steps == setOf(9)) return true // 123456, 987654, 890123
+    for (len in 1..pin.length / 2) {
+        if (pin.length % len == 0 && pin.chunked(len).toSet().size == 1) return true // 121212, 123123
+    }
+    if (pin.chunked(2).all { it.length == 2 && it[0] == it[1] } && pin.length >= 4) return true // 112233
+    return pin in setOf("159753", "147258", "123321", "696969", "102030", "112358", "314159", "142536", "753951", "258456")
+}
 
 @Composable
 fun SetupScreen(activity: MainActivity) {
@@ -99,7 +114,7 @@ fun SetupScreen(activity: MainActivity) {
                 okEnabled = pin.length >= PIN_MIN,
                 onOk = {
                     if (step == 1) {
-                        if (pin.toSet().size == 1 || "0123456789012".contains(pin) || "9876543210987".contains(pin)) {
+                        if (isWeakPin(pin)) {
                             error = "Too easy to guess. Try another PIN."; pin = ""
                         } else { first = pin; pin = ""; step = 2 }
                     } else if (pin == first) {
@@ -176,7 +191,7 @@ fun LockScreen(activity: MainActivity) {
             enabled = lockout == 0L && !checking,
             onDigit = { if (pin.length < PIN_MAX) { pin += it; message = "" } },
             onDelete = { pin = pin.dropLast(1) },
-            okEnabled = pin.length >= PIN_MIN,
+            okEnabled = pin.length >= PIN_MIN_UNLOCK,
             onOk = { checking = true },
             extra = if (bio) ({
                 IconButton(onClick = { activity.biometricUnlock { if (it.isNotEmpty()) message = it } }, Modifier.size(72.dp)) {

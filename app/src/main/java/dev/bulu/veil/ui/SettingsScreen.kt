@@ -380,7 +380,7 @@ private fun PinField(value: String, label: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun ChangePinDialog(activity: MainActivity, onClose: () -> Unit) {
+fun ChangePinDialog(activity: MainActivity, onClose: () -> Unit) {
     val b = activity.browser
     val scope = rememberCoroutineScope()
     var old by remember { mutableStateOf("") }
@@ -400,8 +400,9 @@ private fun ChangePinDialog(activity: MainActivity, onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && old.length >= PIN_MIN && new1.length >= PIN_MIN && new2.isNotEmpty(), onClick = {
+            TextButton(enabled = !busy && old.length >= PIN_MIN_UNLOCK && new1.length >= PIN_MIN && new2.isNotEmpty(), onClick = {
                 if (new1 != new2) { error = "New PINs do not match"; return@TextButton }
+                if (isWeakPin(new1)) { error = "This PIN is too easy to guess"; return@TextButton }
                 busy = true
                 scope.launch {
                     val ok = withContext(Dispatchers.Default) { runCatching { b.lock.vault.unlockWithPin(old) != null }.getOrDefault(false) }
