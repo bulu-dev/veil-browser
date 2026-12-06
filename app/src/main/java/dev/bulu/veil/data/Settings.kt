@@ -51,7 +51,7 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val webTheme: WebTheme = WebTheme.FOLLOW_APP,
-    val toolbarBottom: Boolean = false,
+    val toolbarBottom: Boolean = true,
     val textScale: Int = 100,
     val forceZoom: Boolean = true,
     // Search & start
@@ -108,7 +108,7 @@ data class Settings(
         put("safeBrowsing", safeBrowsing); put("incognitoKeyboard", incognitoKeyboard)
         put("javascript", javascript); put("blockAutoplay", blockAutoplay); put("blockPopups", blockPopups)
         put("externalApps", externalApps.name); put("desktopDefault", desktopDefault)
-        put("checkUpdates", checkUpdates)
+        put("checkUpdates", checkUpdates); put("v", 2)
     }
 
     companion object {
@@ -160,8 +160,12 @@ class SettingsStore(context: Context) {
     val flow: StateFlow<Settings> = _flow
     val value: Settings get() = _flow.value
 
-    private fun load(): Settings =
-        prefs.getString("json", null)?.let { runCatching { Settings.fromJson(JSONObject(it)) }.getOrNull() } ?: Settings()
+    private fun load(): Settings {
+        val o = prefs.getString("json", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return Settings()
+        // v2 (Veil 0.3): address bar moved to the bottom and Veil colors became the default.
+        if (o.optInt("v", 1) < 2) { o.put("toolbarBottom", true); o.put("dynamicColor", false); o.put("v", 2) }
+        return runCatching { Settings.fromJson(o) }.getOrNull() ?: Settings()
+    }
 
     fun update(block: (Settings) -> Settings) {
         val n = block(_flow.value)

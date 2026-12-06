@@ -33,6 +33,10 @@ class TabManager(private val host: TabHost) {
 
     val selected: Tab? get() = tabs.firstOrNull { it.id == selectedId }
 
+    /** Trackers blocked since Veil was unlocked (shown on the start page). */
+    var blockedTotal by mutableStateOf(0)
+        private set
+
     /** Called when the visible session changes, so the GeckoView can be re-attached. */
     var onSelectionChanged: (() -> Unit)? = null
     /** Called before a session is closed so the GeckoView can let go of it first. */
@@ -274,7 +278,7 @@ class TabManager(private val host: TabHost) {
             }
         }
         s.contentBlockingDelegate = object : ContentBlocking.Delegate {
-            override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) { tab.blocked++ }
+            override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) { tab.blocked++; blockedTotal++ }
         }
         s.promptDelegate = host.promptDelegate(tab)
         s.permissionDelegate = host.permissionDelegate(tab)

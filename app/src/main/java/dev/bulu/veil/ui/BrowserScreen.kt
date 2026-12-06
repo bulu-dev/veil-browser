@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmarks
@@ -147,7 +150,7 @@ fun BrowserScreen(activity: MainActivity) {
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
-            .let { if (fullScreen) it else it.windowInsetsPadding(WindowInsets.systemBars).imePadding() }
+            .let { if (fullScreen) it else it.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding() }
     ) {
         if (!fullScreen && !settings.toolbarBottom) {
             toolbar()
@@ -167,7 +170,9 @@ fun BrowserScreen(activity: MainActivity) {
         }
         if (!fullScreen && settings.toolbarBottom) {
             ProgressLine(tab)
-            toolbar()
+            toolbar() // the bar itself reaches under the navigation bar
+        } else if (!fullScreen) {
+            Spacer(Modifier.navigationBarsPadding())
         }
     }
 
@@ -218,8 +223,13 @@ private fun Toolbar(
         else -> displayUrl(tab.url)
     }
 
+    // One bar, by default at the bottom: a soft panel with a pill-shaped address field.
+    val barShape = if (settings.toolbarBottom) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+        else RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+    Surface(color = colors.surfaceContainer, shape = barShape, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
     Row(
-        Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+        Modifier.let { if (settings.toolbarBottom) it.navigationBarsPadding() else it }
+            .fillMaxWidth().height(64.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!editing) {
@@ -231,8 +241,8 @@ private fun Toolbar(
             }
         }
         Surface(
-            shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh,
-            modifier = Modifier.weight(1f).height(44.dp).padding(horizontal = if (editing) 8.dp else 0.dp),
+            shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHighest,
+            modifier = Modifier.weight(1f).height(46.dp).padding(horizontal = if (editing) 8.dp else 0.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 4.dp)) {
                 if (!editing && tab != null && !tab.isHome) {
@@ -316,6 +326,7 @@ private fun Toolbar(
                 BrowserMenu(activity, tab, menu) { menu = false }
             }
         }
+    }
     }
 }
 
@@ -443,49 +454,71 @@ private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
 private fun StartPage(activity: MainActivity, onSearch: () -> Unit) {
     val b = activity.browser
     val cols = MaterialTheme.colorScheme
+    val settings by b.settings.flow.collectAsState()
+    val adBlock by b.engine.adBlock.collectAsState()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(84.dp),
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 8.dp)
+                    .clickable(interactionSource = null, indication = null, onClick = onSearch)) {
                 // Same artwork as the app icon.
-                Box(Modifier.size(76.dp).clip(CircleShape)) {
+                Box(Modifier.size(84.dp).clip(CircleShape)) {
                     androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.bulu.veil.R.drawable.ic_launcher_background), null, Modifier.fillMaxSize())
                     androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.bulu.veil.R.drawable.ic_launcher_foreground), null,
                         Modifier.fillMaxSize().graphicsLayer(scaleX = 1.45f, scaleY = 1.45f))
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 Text("Veil", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                 Text("Private · Locked · Yours", style = MaterialTheme.typography.bodyMedium, color = cols.onSurfaceVariant)
-                Spacer(Modifier.height(24.dp))
-                Surface(onClick = onSearch, shape = RoundedCornerShape(28.dp), color = cols.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).height(52.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 18.dp)) {
-                        Icon(Icons.Filled.Search, null, tint = cols.onSurfaceVariant)
-                        Spacer(Modifier.size(12.dp))
-                        Text("Search with ${engineName(b.settings.value)} or enter address", color = cols.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            // Small privacy status instead of a second search field.
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                StatusChip(Icons.Filled.Lock, "Locked")
+                StatusChip(Icons.Filled.Shield, "${b.tabs.blockedTotal} blocked")
+                StatusChip(if (adBlock.enabled) Icons.Filled.Block else Icons.Filled.Warning, if (adBlock.enabled) "No ads" else "Ads allowed")
             }
         }
         if (b.bookmarks.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Bookmarks", style = MaterialTheme.typography.titleSmall, color = cols.primary, modifier = Modifier.padding(top = 8.dp))
+                Text("Bookmarks", style = MaterialTheme.typography.titleSmall, color = cols.primary, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
             }
             items(b.bookmarks.take(16), key = { it.id }) { bm ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { b.go(bm.url) }.padding(6.dp)) {
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { b.go(bm.url) }.padding(vertical = 8.dp, horizontal = 4.dp)) {
                     LetterTile(bm.title.ifBlank { bm.url }, bm.url, 52)
                     Spacer(Modifier.height(6.dp))
                     Text(bm.title.ifBlank { displayUrl(bm.url) }, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
             }
+        } else {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Surface(shape = RoundedCornerShape(20.dp), color = cols.surfaceContainerLow, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                    Text("Search or type an address in the bar ${if (settings.toolbarBottom) "below" else "above"}. " +
+                        "Pages you save with the star in the menu appear here.",
+                        style = MaterialTheme.typography.bodyMedium, color = cols.onSurfaceVariant, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(20.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+            Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.size(6.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }
